@@ -18,6 +18,10 @@ type HandshakeConfig struct {
 	// Token 建立连接时，确认彼此是否合法.
 	Token string
 
+	// Version 协议版本, 两端握手时用于校验协议兼容性.
+	// 为 0 表示不启用版本校验(兼容任意版本), 便于灰度期间平滑升级.
+	Version uint32
+
 	// Timeout 建立连接进行握手过程时的读写超时时间.
 	Timeout time.Duration
 }
@@ -36,6 +40,15 @@ func (c *HandshakeConfig) init() error {
 	}
 
 	return nil
+}
+
+// handshakeVersionCompatible 判断两端协议版本是否兼容.
+// 仅当双方都启用了版本(非 0)且版本不同时视为不兼容; 任一方为 0 时不做校验.
+func handshakeVersionCompatible(local, remote uint32) bool {
+	if local == 0 || remote == 0 {
+		return true
+	}
+	return local == remote
 }
 
 // _handshakeHelper 握手助手.
@@ -153,23 +166,24 @@ func (m *_handshakeHelper) writeProto(conn net.Conn, p proto.Message, timeout ti
 }
 
 // writeApply 发送握手请求.
-func (m *_handshakeHelper) writeApply(conn net.Conn, nodeId string, token string, ts int64, timeout time.Duration) error {
+func (m *_handshakeHelper) writeApply(conn net.Conn, nodeId string, token string, version uint32, ts int64, timeout time.Duration) error {
 	return handshakeHelper.writeProto(
 		conn,
 		&pb.HSApply{
-			NodeId: nodeId,
-			Token:  token,
-			Time:   ts,
+			NodeId:  nodeId,
+			Token:   token,
+			Time:    ts,
+			Version: version,
 		},
 		timeout,
 	)
 }
 
 // writeAccepted 发送握手被接受.
-func (m *_handshakeHelper) writeAccepted(conn net.Conn, nodeId string, token string, timeout time.Duration) error {
+func (m *_handshakeHelper) writeAccepted(conn net.Conn, nodeId string, token string, version uint32, timeout time.Duration) error {
 	return handshakeHelper.writeProto(
 		conn,
-		&pb.HSAccepted{NodeId: nodeId, Token: token},
+		&pb.HSAccepted{NodeId: nodeId, Token: token, Version: version},
 		timeout,
 	)
 }

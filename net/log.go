@@ -46,6 +46,14 @@ func lfdReason(reason string) zap.Field {
 	return zap.String("reason", reason)
 }
 
+func lfdLocalVersion(version uint32) zap.Field {
+	return zap.Uint32("localVersion", version)
+}
+
+func lfdRemoteVersion(version uint32) zap.Field {
+	return zap.Uint32("remoteVersion", version)
+}
+
 func lfdProtoTypeNumber(protoType protoType) zap.Field {
 	return zap.Int8("protoType", int8(protoType))
 }

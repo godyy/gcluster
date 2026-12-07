@@ -81,6 +81,18 @@ func (s *Service) onPassiveConn(conn net.Conn) {
 		return
 	}
 
+	// 若协议版本不兼容,拒绝握手.
+	if !handshakeVersionCompatible(s.config().Handshake.Version, hsApply.Version) {
+		s.logger.ErrorFields("handshake version mismatch",
+			lfdNetRemoteAddr(conn.RemoteAddr()),
+			lfdRemoteNodeId(hsApply.NodeId),
+			lfdLocalVersion(s.config().Handshake.Version),
+			lfdRemoteVersion(hsApply.Version))
+		_ = handshakeHelper.writeRejected(conn, pb.HSRejectedReason_VersionMismatch, s.config().Handshake.Timeout)
+		_ = conn.Close()
+		return
+	}
+
 	remoteNodeId := hsApply.NodeId
 
 	// 锁定状态.
@@ -192,7 +204,7 @@ func (s *Service) activeEstablishHandshake(es *establishment, conn net.Conn) {
 		lfdRemoteNodeId(es.remoteNodeId))
 
 	// 发送握手请求.
-	if err := handshakeHelper.writeApply(conn, s.NodeId(), s.config().Handshake.Token, es.activeStartTime(), s.config().Handshake.Timeout); err != nil {
+	if err := handshakeHelper.writeApply(conn, s.NodeId(), s.config().Handshake.Token, s.config().Handshake.Version, es.activeStartTime(), s.config().Handshake.Timeout); err != nil {
 		s.logger.ErrorFields("write handshake apply",
 			lfdNetRemoteAddr(conn.RemoteAddr()),
 			lfdRemoteNodeId(es.remoteNodeId),
@@ -233,6 +245,18 @@ func (s *Service) activeEstablishHandshake(es *establishment, conn net.Conn) {
 				lfdRemoteNodeId(es.remoteNodeId))
 			_ = handshakeHelper.writeRejected(conn, pb.HSRejectedReason_NodeIdOrTokenWrong, s.config().Handshake.Timeout)
 			s.activeEstablishFail(es, conn, ErrRemoteIdOrTokenWrong)
+			return
+		}
+
+		// 检查对端的协议版本是否兼容.
+		if !handshakeVersionCompatible(s.config().Handshake.Version, resp.Version) {
+			s.logger.ErrorFields("handshake been accepted, but version mismatch",
+				lfdNetRemoteAddr(conn.RemoteAddr()),
+				lfdRemoteNodeId(es.remoteNodeId),
+				lfdLocalVersion(s.config().Handshake.Version),
+				lfdRemoteVersion(resp.Version))
+			_ = handshakeHelper.writeRejected(conn, pb.HSRejectedReason_VersionMismatch, s.config().Handshake.Timeout)
+			s.activeEstablishFail(es, conn, ErrHandshakeVersionMismatch)
 			return
 		}
 
@@ -365,7 +389,7 @@ func (s *Service) passiveEstablishHandshake(es *establishment, conn net.Conn) {
 		lfdRemoteNodeId(es.remoteNodeId))
 
 	// 回复握手确认.
-	if err := handshakeHelper.writeAccepted(conn, s.NodeId(), s.config().Handshake.Token, s.config().Handshake.Timeout); err != nil {
+	if err := handshakeHelper.writeAccepted(conn, s.NodeId(), s.config().Handshake.Token, s.config().Handshake.Version, s.config().Handshake.Timeout); err != nil {
 		s.logger.ErrorFields("write handshake accepted",
 			lfdNetRemoteAddr(conn.RemoteAddr()),
 			lfdRemoteNodeId(es.remoteNodeId),

@@ -36,9 +36,15 @@
 握手参数在 ServiceConfig.Handshake：
 
 - Token：两端一致，用于校验连接合法性
+- Version：协议版本，两端握手时校验协议兼容性；为 0 表示不启用版本校验（兼容任意版本）
 - Timeout：握手读写超时
 
-实现见 [handshake.go](file:///Users/godyy/work/go/godyy/gcluster/net/handshake.go)。
+版本协商规则：仅当双方都启用了版本（非 0）且版本不同时判定为不兼容。此时被动方回复
+`HSRejected(VersionMismatch)` 拒绝握手，主动方读到版本不匹配后以 `ErrHandshakeVersionMismatch`
+主动断开。任一方版本为 0 时不做校验，便于灰度期间新旧节点平滑互通。
+
+实现见 [handshake.go](file:///Users/godyy/work/go/godyy/gcluster/net/handshake.go)，
+版本校验逻辑见 [service_establish.go](file:///Users/godyy/work/go/godyy/gcluster/net/service_establish.go)。
 
 ### Session 行为
 
@@ -53,6 +59,10 @@
 
 - proto：目录 [net/internal/protocol/protos](file:///Users/godyy/work/go/godyy/gcluster/net/internal/protocol/protos)
 - 生成代码：目录 [net/internal/protocol/pb](file:///Users/godyy/work/go/godyy/gcluster/net/internal/protocol/pb)
+
+握手协议包含 `HSApply` / `HSAccepted` / `HSRejected` / `HSCompleted` / `HSCompletedAck`；
+其中 `HSApply` / `HSAccepted` 携带 `Version` 字段用于协议版本协商，`HSRejectedReason` 含
+`VersionMismatch`（对应上文「握手」的版本协商规则）。
 
 重新生成（需要本机安装 `protoc` 与 `protoc-gen-go`）：
 

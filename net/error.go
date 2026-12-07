@@ -49,6 +49,9 @@ var ErrHandshakeRejected = errors.New("handshake rejected")
 // ErrRemoteIdOrTokenWrong 远端id或token错误.
 var ErrRemoteIdOrTokenWrong = errors.New("remote id or token wrong")
 
+// ErrHandshakeVersionMismatch 握手时协议版本不匹配.
+var ErrHandshakeVersionMismatch = errors.New("handshake version mismatch")
+
 // ErrActiveHandshakeEarlier 主动握手更早.
 var ErrActiveHandshakeEarlier = errors.New("active handshake earlier")
 

@@ -9,12 +9,14 @@ message HSApply {
     string NodeId = 1; // 结点ID
     string Token = 2; // 口令
     int64 Time = 3; // 触发申请的时间
+    uint32 Version = 4; // 协议版本; 0 表示未启用版本校验
 }
 
 // 握手被接受
 message HSAccepted {
     string NodeId = 1; // 结点ID
     string Token = 2; // 口令
+    uint32 Version = 3; // 协议版本; 0 表示未启用版本校验
 }
 
 // 握手被拒绝
@@ -22,6 +24,7 @@ enum HSRejectedReason {
     NodeIdOrTokenWrong = 0;
     SessionEstablishing = 1;
     SessionEstablished = 2;
+    VersionMismatch = 3; // 协议版本不匹配
 }
 message HSRejected {
     HSRejectedReason Reason = 1; // 拒绝的原因 

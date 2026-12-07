@@ -169,6 +169,94 @@ func TestServiceConnect(t *testing.T) {
 	_ = s2.Close()
 }
 
+// newHandshakeTestService 创建一个用于握手校验测试的 Service.
+func newHandshakeTestService(t *testing.T, nodeId, addr string, version uint32, logger glog.Logger) *Service {
+	sessionCfg := SessionConfig{
+		PendingPacketQueueSize: 10,
+		MaxPacketLength:        1024,
+		ReadWriteTimeout:       5 * time.Second,
+		TickInterval:           1 * time.Second,
+		HeartbeatTimeout:       2 * time.Second,
+		InactiveTimeout:        30 * time.Second,
+		ReadBufSize:            10 * 1024,
+		WriteBufSize:           10 * 1024,
+	}
+
+	cfg := &ServiceConfig{
+		NodeId: nodeId,
+		Addr:   addr,
+		Handshake: HandshakeConfig{
+			Token:   "123",
+			Version: version,
+			Timeout: 3 * time.Second,
+		},
+		Session:         sessionCfg,
+		Dialer:          func(addr string) (net.Conn, error) { return net.Dial("tcp", addr) },
+		ListenerCreator: func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) },
+		TimerSystem:     NewTimerHeap(),
+	}
+
+	s, err := CreateService(cfg, &testServiceHandler{}, WithServiceLogger(logger))
+	if err != nil {
+		t.Fatalf("create service %s: %v", nodeId, err)
+	}
+	return s
+}
+
+// TestServiceHandshakeVersion 校验握手阶段的协议版本协商行为.
+func TestServiceHandshakeVersion(t *testing.T) {
+	logger := glog.NewLogger(&glog.Config{
+		Level:        glog.WarnLevel,
+		EnableCaller: true,
+		Development:  true,
+		Cores:        []glog.CoreConfig{glog.NewStdCoreConfig()},
+	})
+
+	cases := []struct {
+		name        string
+		v1, v2      uint32
+		wantSuccess bool
+	}{
+		{"equal version", 1, 1, true},
+		{"mismatch version", 1, 2, false},
+		{"one side disabled", 1, 0, true},
+		{"both disabled", 0, 0, true},
+	}
+
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			addr1 := fmt.Sprintf(":%d", 59100+i*2)
+			addr2 := fmt.Sprintf(":%d", 59101+i*2)
+
+			s1 := newHandshakeTestService(t, "node1", addr1, c.v1, logger)
+			s2 := newHandshakeTestService(t, "node2", addr2, c.v2, logger)
+			defer func() {
+				_ = s1.Close()
+				_ = s2.Close()
+			}()
+
+			if err := s1.Start(); err != nil {
+				t.Fatalf("start node1: %v", err)
+			}
+			if err := s2.Start(); err != nil {
+				t.Fatalf("start node2: %v", err)
+			}
+
+			session, err := s1.Connect("node2", addr2)
+			if c.wantSuccess {
+				if err != nil {
+					t.Fatalf("connect node2: %v", err)
+				}
+				if session == nil {
+					t.Fatal("expected session, got nil")
+				}
+			} else if err == nil {
+				t.Fatal("expected version mismatch error, got nil")
+			}
+		})
+	}
+}
+
 func TestServiceSession(t *testing.T) {
 	node1Name := "node1"
 	node2Name := "node2"
